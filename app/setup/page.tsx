@@ -191,6 +191,10 @@ export default function SetupPage() {
                   <input className="input" value={settings.role} onChange={(e) => updateSettings({ role: e.target.value })} />
                 </label>
                 <label className="field" style={{ flex: "1 1 200px" }}>
+                  Company <span style={{ color: "var(--muted)" }}>(optional)</span>
+                  <input className="input soft" value={settings.company} onChange={(e) => updateSettings({ company: e.target.value })} placeholder="e.g. a fintech startup" />
+                </label>
+                <label className="field" style={{ flex: "1 1 200px" }}>
                   Seniority
                   <input className="input" value={settings.seniority} onChange={(e) => updateSettings({ seniority: e.target.value })} />
                 </label>

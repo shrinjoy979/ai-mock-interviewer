@@ -4,27 +4,51 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { PixelBlob } from "@/components/PixelBlob";
-import { FileChip, Icon, Logo, rise, stagger } from "@/components/ui";
+import { Icon, Logo, rise, stagger } from "@/components/ui";
+import { formatSize } from "@/lib/resumeReview";
 import { useInterview } from "@/lib/store";
 
 const ACCEPT = [".pdf", ".doc", ".docx"];
 const MAX_BYTES = 5 * 1024 * 1024;
+/** Shown on the paid option. Set your real price here. */
+const INTERVIEW_PRICE = "[YOUR PRICE]";
 
 type UploadState = "empty" | "parsing" | "ready";
+type Choice = "roast" | "improve" | "interview";
+
+const CHOICES: {
+  id: Choice;
+  title: string;
+  body: string;
+  icon: "flame" | "sparkle" | "mic";
+  tint: string;
+  fg: string;
+  href: string;
+  cta: string;
+  paid?: boolean;
+}[] = [
+  { id: "roast", title: "Roast my resume", body: "Brutally honest feedback, no sugar-coating.", icon: "flame", tint: "#E0603A", fg: "#fff", href: "/roast", cta: "roast it" },
+  { id: "improve", title: "Improve my resume", body: "Sharper bullets, better structure, ready to send.", icon: "sparkle", tint: "#F2CF6B", fg: "#141414", href: "/improve", cta: "improve it" },
+  { id: "interview", title: "AI interview", body: "Practice a mock interview based on your resume.", icon: "mic", tint: "#5B4CE0", fg: "#fff", href: "/setup", cta: "set up the interview", paid: true },
+];
 
 export default function UploadPage() {
   const router = useRouter();
-  const { resume, setResume, settings, updateSettings } = useInterview();
+  const { resume, setResume } = useInterview();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<UploadState>(resume ? "ready" : "empty");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const parseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // The store hydrates from sessionStorage after mount.
   useEffect(() => {
     if (resume) setStatus((s) => (s === "empty" ? "ready" : s));
   }, [resume]);
+
+  useEffect(() => () => clearTimeout(parseTimer.current), []);
 
   function accept(file: File | undefined) {
     if (!file) return;
@@ -35,10 +59,28 @@ export default function UploadPage() {
     setResume({ name: file.name, size: file.size });
     setStatus("parsing");
     // Replace with a real upload + parse call to your backend.
-    setTimeout(() => setStatus("ready"), 1400);
+    clearTimeout(parseTimer.current);
+    parseTimer.current = setTimeout(() => setStatus("ready"), 1400);
   }
 
-  const canContinue = status === "ready" && settings.role.trim().length > 0;
+  function remove() {
+    clearTimeout(parseTimer.current);
+    setResume(null);
+    setStatus("empty");
+    setChoice(null);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  const dropHandlers = {
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDragging(true); },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setDragging(false); accept(e.dataTransfer.files?.[0]); },
+  };
+
+  const hasFile = status !== "empty" && !!resume;
+  const selected = CHOICES.find((c) => c.id === choice);
+  const canContinue = status === "ready" && !!selected;
 
   return (
     <div className="page" style={{ minHeight: "100vh" }}>
@@ -58,7 +100,7 @@ export default function UploadPage() {
             aria-expanded={historyOpen}
             onClick={() => setHistoryOpen((o) => !o)}
           >
-            <Icon name="history" /> Past interviews
+            <Icon name="history" /> History
             <motion.span animate={{ rotate: historyOpen ? 180 : 0 }} style={{ display: "flex" }}>
               <Icon name="chevron" size={14} />
             </motion.span>
@@ -73,7 +115,7 @@ export default function UploadPage() {
                 transition={{ duration: 0.18 }}
                 style={{ position: "absolute", top: 58, left: "50%", x: "-50%", width: 280, padding: 16, fontSize: 14, color: "var(--muted)", textAlign: "center" }}
               >
-                No past interviews yet. Your scorecards will show up here.
+                Nothing here yet. Your roasts, rewrites and scorecards will show up here.
               </motion.div>
             )}
           </AnimatePresence>
@@ -84,135 +126,262 @@ export default function UploadPage() {
         </div>
       </nav>
 
-      <motion.main className="narrow" variants={stagger} initial="hidden" animate="show" style={{ paddingTop: 120, textAlign: "center" }}>
-        <motion.div variants={rise} className="eyebrow" style={{ color: "#C2481F" }}>AI mock interviewer</motion.div>
-        <motion.h1 variants={rise} className="h1" style={{ fontSize: "clamp(52px, 8vw, 104px)" }}>
-          ready for the hot&nbsp;seat?
-        </motion.h1>
-        <motion.p variants={rise} className="lead" style={{ margin: "26px auto 0", fontSize: 19 }}>
-          Upload your resume and pick a role. Pip, your AI interviewer, runs a real voice interview built from your
-          experience, then tells you exactly what to fix.
-        </motion.p>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPT.join(",")}
+        className="sr-only"
+        onChange={(e) => accept(e.target.files?.[0])}
+      />
 
-        <motion.div variants={rise} className="card card-lg" style={{ margin: "44px auto 0", maxWidth: 760, padding: 18, textAlign: "left" }}>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT.join(",")}
-            className="sr-only"
-            onChange={(e) => accept(e.target.files?.[0])}
-          />
-          <motion.button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => { e.preventDefault(); setDragging(false); accept(e.dataTransfer.files?.[0]); }}
-            animate={error ? { x: [0, -8, 8, -5, 5, 0] } : dragging ? { scale: 1.015 } : { scale: 1, x: 0 }}
-            transition={{ duration: 0.4 }}
-            style={{
-              width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
-              padding: "34px 20px", borderRadius: 14, cursor: "pointer",
-              background: dragging ? "#F0EEFF" : "#FAFAF8",
-              border: `2px dashed ${dragging ? "#5B4CE0" : error ? "#E0603A" : "#8a8a85"}`,
-              transition: "background .2s, border-color .2s",
-            }}
+      <AnimatePresence mode="wait">
+        {!hasFile ? (
+          /* ---------- Before upload ---------- */
+          <motion.main
+            key="upload"
+            className="narrow"
+            variants={stagger}
+            initial="hidden"
+            animate="show"
+            exit={{ opacity: 0, y: -16, transition: { duration: 0.2 } }}
+            style={{ paddingTop: 120, textAlign: "center" }}
           >
-            <motion.span
-              className="card"
-              animate={dragging ? { y: -6, rotate: -6 } : status === "parsing" ? { y: [0, -6, 0] } : { y: 0, rotate: 0 }}
-              transition={status === "parsing" ? { repeat: Infinity, duration: 0.8 } : { type: "spring", stiffness: 300, damping: 15 }}
-              style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 60, height: 60, borderRadius: 14 }}
-            >
-              <Icon name={status === "ready" ? "check" : "upload"} size={24} />
-            </motion.span>
+            <motion.div variants={rise} className="eyebrow" style={{ color: "#C2481F" }}>AI resume coach</motion.div>
+            <motion.h1 variants={rise} className="h1" style={{ fontSize: "clamp(52px, 8vw, 104px)" }}>
+              ready for the hot&nbsp;seat?
+            </motion.h1>
+            <motion.p variants={rise} className="lead" style={{ margin: "26px auto 0", fontSize: 19 }}>
+              Upload your resume. Get it roasted, get it rewritten, or practise a real voice interview with Pip, built
+              from your experience.
+            </motion.p>
 
-            <AnimatePresence mode="wait">
-              {status === "empty" ? (
-                <motion.span key="empty" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="stack" style={{ alignItems: "center", gap: 6 }}>
-                  <span style={{ fontFamily: "var(--font-display)", fontWeight: 600, fontSize: 24, letterSpacing: "-0.02em" }}>
-                    {dragging ? "Drop it here" : "Drag & drop your resume"}
-                  </span>
-                  <span style={{ fontSize: 16, color: "var(--muted)" }}>or <u>browse your files</u></span>
+            <motion.div variants={rise} className="card card-lg" style={{ margin: "44px auto 0", maxWidth: 760, padding: 18, textAlign: "left" }}>
+              <motion.button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                {...dropHandlers}
+                animate={error ? { x: [0, -8, 8, -5, 5, 0] } : dragging ? { scale: 1.015 } : { scale: 1, x: 0 }}
+                transition={{ duration: 0.4 }}
+                style={{
+                  width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
+                  padding: "44px 20px", borderRadius: 14, cursor: "pointer",
+                  background: dragging ? "#F0EEFF" : "#FAFAF8",
+                  border: `2px dashed ${dragging ? "#5B4CE0" : error ? "#E0603A" : "#8a8a85"}`,
+                  transition: "background .2s, border-color .2s",
+                }}
+              >
+                <motion.span
+                  className="card"
+                  animate={dragging ? { y: -6, rotate: -6 } : { y: 0, rotate: 0 }}
+                  transition={{ type: "spring", stiffness: 300, damping: 15 }}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 60, height: 60, borderRadius: 14 }}
+                >
+                  <Icon name="upload" size={24} />
                 </motion.span>
-              ) : (
-                <motion.span key="file" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="stack" style={{ alignItems: "center", gap: 10, width: "100%", maxWidth: 360 }}>
-                  <FileChip name={resume?.name ?? "resume.pdf"} />
-                  <span style={{ width: "100%", height: 6, borderRadius: 3, background: "var(--soft)", overflow: "hidden" }}>
-                    <motion.span
-                      style={{ display: "block", height: "100%", background: status === "ready" ? "var(--green)" : "var(--purple)" }}
-                      initial={{ width: "0%" }}
-                      animate={{ width: status === "ready" ? "100%" : "70%" }}
-                      transition={{ duration: status === "ready" ? 0.3 : 1.2, ease: "easeOut" }}
-                    />
-                  </span>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: status === "ready" ? "var(--green)" : "var(--muted)" }}>
-                    {status === "ready" ? "Resume ready · click to replace" : "Reading your experience…"}
-                  </span>
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
+                <span style={{ fontFamily: "var(--font-display)", fontWeight: 600, fontSize: 24, letterSpacing: "-0.02em" }}>
+                  {dragging ? "Drop it here" : "Drag & drop your resume"}
+                </span>
+                <span style={{ fontSize: 16, color: "var(--muted)" }}>or <u>browse your files</u></span>
+              </motion.button>
 
-          <AnimatePresence>
-            {error && (
-              <motion.p role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ margin: "10px 0 0", color: "var(--orange-ink)", fontSize: 14 }}>
-                {error}
-              </motion.p>
-            )}
-          </AnimatePresence>
+              <ErrorLine error={error} />
 
-          <div className="row" style={{ marginTop: 16, alignItems: "stretch" }}>
-            <label className="field">
-              <span className="label">Role you&apos;re practicing for</span>
-              <input className="input" value={settings.role} onChange={(e) => updateSettings({ role: e.target.value })} placeholder="e.g. Product Designer" />
-            </label>
-            <label className="field">
-              <span className="label">Company (optional)</span>
-              <input className="input soft" value={settings.company} onChange={(e) => updateSettings({ company: e.target.value })} placeholder="e.g. a fintech startup" />
-            </label>
-          </div>
-
-          <div className="row between" style={{ marginTop: 16 }}>
-            <span className="mono" style={{ fontSize: 13, color: "var(--muted)" }}>PDF · DOC · DOCX · max 5 MB</span>
-            <div className="row">
-              {status === "empty" && (
+              <div className="row between" style={{ marginTop: 16 }}>
+                <span className="mono" style={{ fontSize: 13, color: "var(--muted)" }}>PDF · DOC · DOCX · max 5 MB</span>
                 <button type="button" className="link-btn" onClick={() => { setResume({ name: "Sample_Resume.pdf", size: 120_000 }); setStatus("ready"); }}>
                   Try a sample resume
                 </button>
-              )}
-              <motion.button
-                type="button"
-                className={`btn ${canContinue ? "btn-dark" : "btn-muted"}`}
-                disabled={!canContinue}
-                onClick={() => router.push("/setup")}
-                animate={canContinue ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-                transition={{ duration: 0.4 }}
-                style={{ minHeight: 48, padding: "0 22px", fontSize: 16 }}
-              >
-                Continue <Icon name="arrow" size={16} />
-              </motion.button>
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div
-          variants={stagger}
-          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, margin: "40px auto 0", maxWidth: 760, textAlign: "left" }}
-        >
-          {[
-            { n: "01", t: "upload", d: "Pip reads your resume and picks what to dig into.", c: "#C2481F", bg: "#fff" },
-            { n: "02", t: "talk it out", d: "A live voice call with follow-ups, like the real thing.", c: "#5B4CE0", bg: "#fff" },
-            { n: "03", t: "get your scorecard", d: "A score for every answer, and a fix for each one.", c: "#141414", bg: "#F2CF6B" },
-          ].map((s) => (
-            <motion.div key={s.n} variants={rise} whileHover={{ y: -4, rotate: -0.6 }} className="card" style={{ padding: 18, background: s.bg }}>
-              <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: s.c }}>{s.n}</div>
-              <div style={{ marginTop: 6, fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 19, letterSpacing: "-0.02em" }}>{s.t}</div>
-              <div style={{ marginTop: 4, fontSize: 14, lineHeight: 1.45, color: "#3d3d3a" }}>{s.d}</div>
+              </div>
             </motion.div>
-          ))}
-        </motion.div>
-      </motion.main>
+          </motion.main>
+        ) : (
+          /* ---------- After upload: pick what to do ---------- */
+          <motion.main
+            key="story"
+            className="narrow"
+            variants={stagger}
+            initial="hidden"
+            animate="show"
+            exit={{ opacity: 0, y: 16, transition: { duration: 0.2 } }}
+            style={{ paddingTop: 110, textAlign: "center" }}
+          >
+            <motion.h1 variants={rise} className="h1" style={{ fontSize: "clamp(48px, 6.6vw, 86px)" }}>
+              what&rsquo;s your story?
+            </motion.h1>
+
+            <motion.div variants={rise} className="card card-lg" style={{ margin: "40px auto 0", maxWidth: 700, padding: 16, textAlign: "left" }}>
+              {/* Drop zone holding the current file */}
+              <motion.div
+                {...dropHandlers}
+                animate={error ? { x: [0, -8, 8, -5, 5, 0] } : dragging ? { scale: 1.01 } : { scale: 1, x: 0 }}
+                transition={{ duration: 0.4 }}
+                style={{
+                  display: "flex", flexDirection: "column", alignItems: "center", gap: 14,
+                  padding: "36px 20px 28px", borderRadius: 14,
+                  background: dragging ? "#F0EEFF" : "#FAFAF8",
+                  border: `1.5px dashed ${dragging ? "#5B4CE0" : error ? "#E0603A" : "#8a8a85"}`,
+                  transition: "background .2s, border-color .2s",
+                }}
+              >
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    key={resume?.name}
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                    className="card"
+                    style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", maxWidth: 480, padding: "12px 12px 12px 14px", borderRadius: 14 }}
+                  >
+                    <span
+                      className="mono"
+                      style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-end", justifyContent: "center", width: 44, height: 48, paddingBottom: 7, borderRadius: 8, background: "#E0603A", color: "#fff", fontSize: 9, fontWeight: 600 }}
+                    >
+                      {(resume?.name.split(".").pop() ?? "pdf").toUpperCase()}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 500, fontSize: 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {resume?.name}
+                      </span>
+                      <span className="mono" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, fontSize: 12, color: "var(--muted)" }}>
+                        {formatSize(resume?.size ?? 0)} ·{" "}
+                        {status === "ready" ? (
+                          <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: "var(--green)" }}>ready</motion.span>
+                        ) : (
+                          <>
+                            reading
+                            <span style={{ width: 60, height: 4, borderRadius: 2, background: "var(--soft)", overflow: "hidden" }}>
+                              <motion.span
+                                style={{ display: "block", height: "100%", background: "var(--purple)" }}
+                                initial={{ width: "0%" }}
+                                animate={{ width: "85%" }}
+                                transition={{ duration: 1.3, ease: "easeOut" }}
+                              />
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-icon"
+                      aria-label={`Remove ${resume?.name}`}
+                      onClick={remove}
+                      style={{ width: 44, minHeight: 44 }}
+                    >
+                      <Icon name="close" size={16} />
+                    </button>
+                  </motion.div>
+                </AnimatePresence>
+                <span style={{ fontSize: 14, color: "var(--muted)" }}>
+                  {dragging ? "Drop to replace it" : (
+                    <>Drop another file to replace it, or <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>browse</button></>
+                  )}
+                </span>
+              </motion.div>
+
+              <ErrorLine error={error} />
+
+              {/* Choices */}
+              <div
+                role="radiogroup"
+                aria-label="What do you want to do with your resume?"
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 14 }}
+              >
+                {CHOICES.map((c) => {
+                  const on = choice === c.id;
+                  return (
+                    <motion.button
+                      key={c.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setChoice(c.id)}
+                      onDoubleClick={() => status === "ready" && router.push(c.href)}
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: on ? -3 : 0 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.98 }}
+                      style={{
+                        display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6, textAlign: "left",
+                        padding: "16px 16px 18px", borderRadius: 14, cursor: "pointer",
+                        border: "2px solid #141414",
+                        background: on ? "#fff" : "#F5F5F2",
+                        boxShadow: on ? `4px 5px 0 ${c.tint}` : "none",
+                        transition: "background .15s, box-shadow .2s",
+                      }}
+                    >
+                      <span className="row between" style={{ width: "100%", marginBottom: 6 }}>
+                        <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 9, background: c.tint, color: c.fg, border: "1.5px solid #141414" }}>
+                          <Icon name={c.icon} size={17} />
+                        </span>
+                        {c.paid && (
+                          <span className="chip" style={{ padding: "4px 10px", fontSize: 10, background: "#5B4CE0", color: "#fff" }}>
+                            <Icon name="lock" size={11} stroke={2.5} /> Paid
+                          </span>
+                        )}
+                        {on && !c.paid && (
+                          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ display: "flex", color: "var(--green)" }}>
+                            <Icon name="check" size={18} stroke={3} />
+                          </motion.span>
+                        )}
+                      </span>
+                      <span style={{ fontWeight: 600, fontSize: 18, letterSpacing: "-0.01em" }}>{c.title}</span>
+                      <span style={{ fontSize: 14, lineHeight: 1.45, color: "var(--muted-2)" }}>{c.body}</span>
+                      {c.paid && (
+                        <span className="mono" style={{ marginTop: 4, fontSize: 12, lineHeight: 1.45, color: "var(--muted-2)" }}>
+                          {INTERVIEW_PRICE} · roast &amp; improve are free
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              {/* Footer */}
+              <div className="row between" style={{ marginTop: 14, padding: "4px 4px 2px 8px" }}>
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={status !== "ready" ? "wait" : choice ?? "none"}
+                    className="mono"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    style={{ fontSize: 13, color: "var(--muted)" }}
+                  >
+                    {status !== "ready" ? "reading your resume…" : selected ? `next: ${selected.cta}` : "pick one to continue"}
+                  </motion.span>
+                </AnimatePresence>
+                <motion.button
+                  type="button"
+                  className={`btn btn-icon ${canContinue ? "btn-dark" : "btn-muted"}`}
+                  aria-label={selected ? `Continue: ${selected.title}` : "Continue"}
+                  disabled={!canContinue}
+                  onClick={() => selected && router.push(selected.href)}
+                  animate={canContinue ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.35 }}
+                  style={{ width: 52, minHeight: 52 }}
+                >
+                  <Icon name="arrowUpRight" size={18} />
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.main>
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+function ErrorLine({ error }: { error: string | null }) {
+  return (
+    <AnimatePresence>
+      {error && (
+        <motion.p role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ margin: "10px 0 0", color: "var(--orange-ink)", fontSize: 14 }}>
+          {error}
+        </motion.p>
+      )}
+    </AnimatePresence>
   );
 }

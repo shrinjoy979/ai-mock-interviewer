@@ -152,7 +152,8 @@ export const rise = {
 /* ---------- Icons (stroke SVG) ---------- */
 type IconName =
   | "upload" | "arrow" | "back" | "history" | "chevron" | "check" | "mic" | "speaker" | "camera"
-  | "close" | "pause" | "play" | "download" | "repeat" | "skip" | "share";
+  | "close" | "pause" | "play" | "download" | "repeat" | "skip" | "share"
+  | "flame" | "sparkle" | "lock" | "arrowUpRight" | "copy";
 
 const PATHS: Record<IconName, ReactNode> = {
   upload: (<><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></>),
@@ -171,6 +172,11 @@ const PATHS: Record<IconName, ReactNode> = {
   repeat: (<><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>),
   skip: (<><path d="m5 4 10 8-10 8z" /><path d="M19 5v14" /></>),
   share: (<><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" /><path d="m16 6-4-4-4 4" /><path d="M12 2v13" /></>),
+  flame: <path d="M12 3c.5 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1.2-3.6 2.4-4.6.3 1.5 1 2.4 2 2.6-.6-2.8-.2-5.6.6-8z" />,
+  sparkle: (<><path d="M12 3v4" /><path d="M12 17v4" /><path d="M3 12h4" /><path d="M17 12h4" /><path d="m5.6 5.6 2.8 2.8" /><path d="m15.6 15.6 2.8 2.8" /><path d="m5.6 18.4 2.8-2.8" /><path d="m15.6 8.4 2.8-2.8" /></>),
+  lock: (<><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>),
+  arrowUpRight: (<><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>),
+  copy: (<><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></>),
 };
 
 export function Icon({ name, size = 18, stroke = 2 }: { name: IconName; size?: number; stroke?: number }) {
