@@ -4,7 +4,7 @@ Next.js (App Router) + React + TypeScript, animated with [Motion](https://motion
 
 ## Voice
 
-Pip's questions are spoken with **ElevenLabs** (text to speech) and your answers are transcribed with **Deepgram** (speech to text). Both keys stay on the server, in `.env`:
+Pip's questions are spoken with **ElevenLabs** (text to speech) and your answers are transcribed with **Deepgram** (speech to text). Both keys stay on the server, in `.env` (copy `.env.example` to start):
 
 ```
 DEEPGRAM_API_KEY=...
