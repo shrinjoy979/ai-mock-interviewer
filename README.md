@@ -2,6 +2,20 @@
 
 Next.js (App Router) + React + TypeScript, animated with [Motion](https://motion.dev) (Framer Motion).
 
+## Voice
+
+Pip's questions are spoken with **ElevenLabs** (text to speech) and your answers are transcribed with **Deepgram** (speech to text). Both keys stay on the server, in `.env`:
+
+```
+DEEPGRAM_API_KEY=...
+ELEVEN_LABS_API_KEY=...        # 51 characters, starts with sk_
+ELEVEN_LABS_VOICE_ID=...       # optional, defaults to "George"
+```
+
+How a question goes: Pip's line is spoken and its text appears in step with the audio → your mic records the answer → after about 3 seconds of quiet (or when you press **Done answering**) the recording goes to Deepgram → the transcript lands in the sidebar and Pip moves on. Each answer is transcribed after you finish it, because live streaming from the browser would need a Deepgram key that can create temporary tokens.
+
+Fallbacks: if ElevenLabs fails, questions are typed out on screen and a notice says why. Demo mode (no mic) types out a sample answer instead of recording.
+
 ## Run it
 
 ```bash
@@ -49,7 +63,11 @@ lib/
   types.ts            shared types
   store.tsx           interview state (React context, kept in sessionStorage)
   questions.ts        question bank + buildQuestions(settings)
-  useMockInterview.ts the interview loop (simulated)
+  useVoiceInterview.ts the interview loop (ElevenLabs voice + Deepgram transcription)
+  voice.ts            TTS fetch, answer recorder with silence detection, STT fetch
+app/api/
+  tts/route.ts        POST { text } → ElevenLabs → audio/mpeg
+  stt/route.ts        POST audio → Deepgram (nova-3) → { transcript }
   report.ts           scoring (mocked)
   resumeReview.ts     roast + rewrite content (mocked)
   media.ts            mic/camera/test-sound helpers
@@ -61,7 +79,7 @@ lib/
 Everything AI-related is mocked behind three seams. Swap them for your backend:
 
 1. **Resume parsing**: `accept()` in `app/page.tsx`. Upload the file to object storage, then parse it on the server.
-2. **The voice loop**: `lib/useMockInterview.ts`. Keep the hook's return shape (`phase`, `pipText`, `youText`, `transcript`, `skip`, `repeat`, `end`). Drive it from a realtime voice stack instead of timers: for example, a LiveKit room with speech-to-text for the candidate, and an LLM plus text-to-speech for Pip.
+2. **The voice loop**: `lib/useVoiceInterview.ts`. This one is real (see "Voice" below). Pip's questions still come from a fixed bank in `lib/questions.ts`; an LLM could write follow-ups from the transcript.
 3. **Scoring**: `buildReport()` in `lib/report.ts`. Send the transcript to an LLM with a rubric and return the same `Report` shape.
 4. **Roast and rewrite**: `buildRoast()` / `buildImprovements()` in `lib/resumeReview.ts`, and the fake delay in `useAnalysis()` (`components/ResumeTool.tsx`). Send the parsed resume text to an LLM and return the same shapes.
 

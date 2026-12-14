@@ -9,7 +9,7 @@ import { formatClock, useAudioLevel, useStopwatch } from "@/lib/hooks";
 import { getCamera, getMic, setMicMuted } from "@/lib/media";
 import { buildQuestions } from "@/lib/questions";
 import { useInterview } from "@/lib/store";
-import { useMockInterview } from "@/lib/useMockInterview";
+import { useVoiceInterview } from "@/lib/useVoiceInterview";
 import type { Phase } from "@/lib/types";
 
 const STATUS: Record<Phase | "paused", { label: string; bg: string; fg: string; dot: string }> = {
@@ -30,10 +30,14 @@ export default function InterviewPage() {
   const [cc, setCc] = useState(true);
   const [tab, setTab] = useState<"transcript" | "notes">("transcript");
 
-  const { index, question, phase, pipText, youText, transcript, repeat, skip, end } = useMockInterview(questions, paused);
+  const [mic] = useState(getMic);
+  const {
+    index, question, phase, pipText, youText, transcript, recording, transcribing, notice, dismissNotice,
+    doneAnswering, repeat, skip, end,
+  } = useVoiceInterview(questions, { paused, muted, mic });
   const elapsed = useStopwatch(!paused && phase !== "done");
-  const micLevel = useAudioLevel(getMic(), phase === "listening" && !muted && !paused);
-  const hasMic = !!getMic();
+  const micLevel = useAudioLevel(mic, phase === "listening" && !muted && !paused);
+  const hasMic = !!mic;
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -55,7 +59,13 @@ export default function InterviewPage() {
     router.push("/report");
   }
 
-  const status = STATUS[paused ? "paused" : phase];
+  const status = paused
+    ? STATUS.paused
+    : transcribing
+      ? { ...STATUS.thinking, label: "Transcribing…" }
+      : phase === "listening" && recording
+        ? { ...STATUS.listening, label: "Recording" }
+        : STATUS[phase];
   const talking = phase === "speaking" && !paused;
 
   return (
@@ -155,6 +165,33 @@ export default function InterviewPage() {
             </AnimatePresence>
           </div>
 
+          <AnimatePresence mode="wait">
+            {cc && recording && !paused && (
+              <motion.p
+                key="rec"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                style={{ margin: 0, maxWidth: 640, textAlign: "center", fontSize: 15, lineHeight: 1.5, color: "var(--muted)" }}
+              >
+                <span className="mono" style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "var(--green)", marginRight: 8 }}>● REC</span>
+                {muted ? "You're muted. Unmute to answer." : "Answer out loud. Pause for a few seconds, or press Done, when you've finished."}
+              </motion.p>
+            )}
+            {cc && transcribing && (
+              <motion.p
+                key="stt"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="mono"
+                style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}
+              >
+                Transcribing your answer…
+              </motion.p>
+            )}
+          </AnimatePresence>
+
           <AnimatePresence>
             {cc && youText && (
               <motion.p
@@ -165,14 +202,38 @@ export default function InterviewPage() {
               >
                 <span className="mono" style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "var(--purple)", marginRight: 8 }}>YOU</span>
                 {youText}
-                <span className="caret" />
+                {phase === "listening" && <span className="caret" />}
               </motion.p>
             )}
           </AnimatePresence>
 
           <div style={{ flex: 1 }} />
 
+          {notice && (
+            <div role="alert" className="row" style={{ gap: 10, maxWidth: 640, padding: "10px 14px", borderRadius: 12, background: "#FBE3DA", color: "#8A2E0C", fontSize: 14, lineHeight: 1.45 }}>
+              <span style={{ flex: "1 1 300px" }}>{notice}</span>
+              <button type="button" className="link-btn" style={{ color: "#8A2E0C", fontSize: 13 }} onClick={dismissNotice}>Dismiss</button>
+            </div>
+          )}
+
           <div className="row" style={{ justifyContent: "center", gap: 10 }}>
+            <AnimatePresence>
+              {recording && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="btn btn-dark"
+                  style={{ minHeight: 48 }}
+                  onClick={doneAnswering}
+                  disabled={paused}
+                >
+                  <Icon name="check" size={16} stroke={2.5} /> Done answering
+                </motion.button>
+              )}
+            </AnimatePresence>
             <motion.button
               type="button"
               whileTap={{ scale: 0.9 }}
